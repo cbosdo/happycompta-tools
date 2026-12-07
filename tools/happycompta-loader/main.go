@@ -76,7 +76,7 @@ Can be one of `+strings.Join(getKindStrings(), ", "))
 	rootCmd.Flags().String("csv-columns-name", "name", "CSV column name for transaction name.")
 	rootCmd.Flags().String("csv-columns-date", "date", "CSV column name for date.")
 	rootCmd.Flags().String("csv-columns-amount", "amount", "CSV column name for amount.")
-	rootCmd.Flags().String("csv-columns-stock", "amount", `CSV column name for the stock.
+	rootCmd.Flags().String("csv-columns-stock", "stock", `CSV column name for the stock.
 This is usually needed for check allocations and orders.`)
 	rootCmd.Flags().String("csv-columns-category", "category", "CSV column name for category.")
 	rootCmd.Flags().String("csv-columns-comment", "comment", "CSV column name for comment.")

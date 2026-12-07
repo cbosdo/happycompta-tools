@@ -85,6 +85,9 @@ func createCategoriesMap(slice []lib.Category) map[string]lib.Category {
 	categories := map[string]lib.Category{}
 	for _, category := range slice {
 		categories[fmt.Sprintf("%s|%s|%s", &category.Budget, category.Name, category.Kind.String())] = category
+		if category.Stock {
+			categories[fmt.Sprintf("%s|%s|%s", &category.Budget, category.Name, lib.KindAllocation)] = category
+		}
 	}
 
 	return categories
