@@ -19,8 +19,9 @@ import (
 
 func newEntriesCmd() *cobra.Command {
 	var entriesCmd = &cobra.Command{
-		Use:   "entries",
-		Short: "List entries details",
+		Use:   "entries <periodID>",
+		Short: "List entries details for a given period",
+		Args:  cobra.MatchAll(cobra.ExactArgs(1), cobra.OnlyValidArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			var cfg Config
 
