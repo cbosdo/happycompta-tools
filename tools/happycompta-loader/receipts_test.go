@@ -342,3 +342,127 @@ func TestAddReceipts_SubfolderMode_TooManyReceiptsError(t *testing.T) {
 		t.Errorf("Expected error to contain '%s', got: %v", expectedErrSubstring, err)
 	}
 }
+
+func TestAddReceipts_CSVReceiptPath(t *testing.T) {
+	root, cleanup := setupTestDir(t, "csvreceipts")
+	defer cleanup()
+
+	if err := os.Mkdir(filepath.Join(root, "sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	explicit := createTestFile(t, filepath.Join(root, "sub"), "mine.pdf", 100)
+	createTestFile(t, root, "global.pdf", 100)
+
+	entries := createMockEntries()
+	entries[1].Receipts = []string{filepath.Join("sub", "mine.pdf")}
+
+	// The root folder has a subfolder, so the global files are not used: only the CSV path applies.
+	if err := addReceipts(root, entries); err != nil {
+		t.Fatalf("addReceipts failed unexpectedly: %v", err)
+	}
+	if !reflect.DeepEqual(entries[1].Receipts, []string{explicit}) {
+		t.Errorf("Entry 2 receipts mismatch. Got: %v, Want: %v", entries[1].Receipts, []string{explicit})
+	}
+	for _, i := range []int{0, 2} {
+		if len(entries[i].Receipts) != 0 {
+			t.Errorf("Entry %d: expected no receipts, got %v", i+1, entries[i].Receipts)
+		}
+	}
+
+	// Without subfolder, the CSV path takes precedence over the global receipts.
+	root2, cleanup2 := setupTestDir(t, "csvreceiptsglobal")
+	defer cleanup2()
+	explicit2 := createTestFile(t, root2, "mine.pdf", 100)
+	global2 := createTestFile(t, root2, "global.pdf", 100)
+
+	entries = createMockEntries()
+	entries[0].Receipts = []string{"mine.pdf"}
+	if err := addReceipts(root2, entries); err != nil {
+		t.Fatalf("addReceipts failed unexpectedly: %v", err)
+	}
+	if !reflect.DeepEqual(entries[0].Receipts, []string{explicit2}) {
+		t.Errorf("Entry 1 receipts mismatch. Got: %v, Want: %v", entries[0].Receipts, []string{explicit2})
+	}
+	wantGlobal := []string{global2, explicit2}
+	for _, i := range []int{1, 2} {
+		if !reflect.DeepEqual(entries[i].Receipts, wantGlobal) {
+			t.Errorf("Entry %d receipts mismatch. Got: %v, Want: %v", i+1, entries[i].Receipts, wantGlobal)
+		}
+	}
+}
+
+func TestAddReceipts_CSVMultipleReceipts(t *testing.T) {
+	root, cleanup := setupTestDir(t, "csvmultiple")
+	defer cleanup()
+
+	first := createTestFile(t, root, "a.pdf", 10)
+	second := createTestFile(t, root, "b.pdf", 10)
+	third := createTestFile(t, root, "c.pdf", 10)
+	createTestFile(t, root, "d.pdf", 10)
+
+	// All the entries have their receipts in the CSV: the folder content is ignored, even with more than 3 files.
+	entries := createMockEntries()
+	for i := range entries {
+		entries[i].Receipts = []string{"a.pdf", "b.pdf", "c.pdf"}
+	}
+	if err := addReceipts(root, entries); err != nil {
+		t.Fatalf("addReceipts failed unexpectedly: %v", err)
+	}
+	want := []string{first, second, third}
+	for i, entry := range entries {
+		if !reflect.DeepEqual(entry.Receipts, want) {
+			t.Errorf("Entry %d receipts mismatch. Got: %v, Want: %v", i+1, entry.Receipts, want)
+		}
+	}
+
+	entries = createMockEntries()
+	entries[0].Receipts = []string{"a.pdf", "b.pdf", "c.pdf", "d.pdf"}
+	err := addReceipts(root, entries)
+	if err == nil || !strings.Contains(err.Error(), "maximum is 3") {
+		t.Errorf("Expected too many receipts error, got: %v", err)
+	}
+
+	entries = createMockEntries()
+	entries[0].Receipts = []string{"a.pdf", "missing.pdf"}
+	err = addReceipts(root, entries)
+	if err == nil || !strings.Contains(err.Error(), "failed to get receipt") {
+		t.Errorf("Expected missing receipt error, got: %v", err)
+	}
+}
+
+func TestAddReceipts_CSVReceiptPathErrors(t *testing.T) {
+	root, cleanup := setupTestDir(t, "csvreceipterrors")
+	defer cleanup()
+
+	if err := os.Mkdir(filepath.Join(root, "dir"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	createTestFile(t, root, "big.pdf", maxReceiptFileSize+1)
+	single := createTestFile(t, root, "single.pdf", 10)
+
+	tests := []struct {
+		name     string
+		folder   string
+		receipt  string
+		errMatch string
+	}{
+		{"Missing", root, "missing.pdf", "failed to get receipt"},
+		{"Directory", root, "dir", "is a directory"},
+		{"TooLarge", root, "big.pdf", "is too large"},
+		{"Absolute", root, filepath.Join(root, "big.pdf"), "relative to the receipts folder"},
+		{"Escaping", root, filepath.Join("..", "other.pdf"), "relative to the receipts folder"},
+		{"NoFolder", "", "single.pdf", "no receipts folder"},
+		{"SingleFile", single, "single.pdf", "is a file"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			entries := createMockEntries()
+			entries[0].Receipts = []string{tt.receipt}
+			err := addReceipts(tt.folder, entries)
+			if err == nil || !strings.Contains(err.Error(), tt.errMatch) {
+				t.Errorf("Expected error containing %q, got: %v", tt.errMatch, err)
+			}
+		})
+	}
+}

@@ -50,6 +50,7 @@ func TestBuildColumnMap(t *testing.T) {
 				Period:   -1,
 				Stock:    -1,
 				Bank:     -1,
+				Receipt:  -1,
 			},
 		},
 		{
@@ -70,6 +71,7 @@ func TestBuildColumnMap(t *testing.T) {
 				Period:   -1,
 				Stock:    -1,
 				Bank:     -1,
+				Receipt:  -1,
 			},
 		},
 		{
@@ -90,6 +92,7 @@ func TestBuildColumnMap(t *testing.T) {
 				Period:   -1,
 				Stock:    -1,
 				Bank:     -1,
+				Receipt:  -1,
 			},
 		},
 		{
@@ -110,6 +113,7 @@ func TestBuildColumnMap(t *testing.T) {
 				Period:   -1,
 				Stock:    -1,
 				Bank:     -1,
+				Receipt:  -1,
 			},
 		},
 		{
@@ -130,6 +134,7 @@ func TestBuildColumnMap(t *testing.T) {
 				Period:   -1,
 				Stock:    -1,
 				Bank:     -1,
+				Receipt:  -1,
 			},
 		},
 		{
@@ -150,6 +155,7 @@ func TestBuildColumnMap(t *testing.T) {
 				Period:   -1,
 				Stock:    -1,
 				Bank:     -1,
+				Receipt:  -1,
 			},
 		},
 	}
@@ -210,7 +216,7 @@ func getBaseDefaults() Defaults {
 func getMinimalColMap() columnMap {
 	return buildColumnMap(
 		[]string{"DATE", "NAME", "AMOUNT", "CATEGORY", "BUDGET", "EMPLOYEE",
-			"PROVIDER", "PAYMENT", "KIND", "COMMENT", "STOCK", "PERIOD", "BANK"},
+			"PROVIDER", "PAYMENT", "KIND", "COMMENT", "STOCK", "PERIOD", "BANK", "RECEIPT"},
 		CSVColumns{
 			Date:     "DATE",
 			Name:     "NAME",
@@ -225,6 +231,7 @@ func getMinimalColMap() columnMap {
 			Stock:    "STOCK",
 			Period:   "PERIOD",
 			Bank:     "BANK",
+			Receipt:  "RECEIPT",
 		},
 	)
 }
@@ -280,7 +287,7 @@ func TestCreateEntryFromRow_Success(t *testing.T) {
 		"First National Bank", // BANK
 	}
 
-	entry, err := createEntryFromRow(row, colMap, defaults, 1, accounts,
+	entry, err := createEntryFromRow(row, colMap, defaults, ":", 1, accounts,
 		categoriesMap, employeesMap, providersMap, periodsMap)
 
 	if err != nil {
@@ -289,6 +296,58 @@ func TestCreateEntryFromRow_Success(t *testing.T) {
 
 	if !reflect.DeepEqual(entry, expected) {
 		t.Errorf("Entry mismatch.\nGot:  %+v\nWant: %+v", entry, expected)
+	}
+}
+
+func TestCreateEntryFromRow_Receipts(t *testing.T) {
+	colMap := getMinimalColMap()
+	accounts := []lib.Account{
+		{ID: 10, Bank: "First National Bank", Budget: lib.BudgetFON, Abbrev: "FNB"},
+	}
+
+	tests := []struct {
+		name     string
+		value    string
+		sep      string
+		want     []string
+		errMatch string
+	}{
+		{name: "None", value: "", sep: ":", want: nil},
+		{name: "Single", value: "sub/receipt.pdf", sep: ":", want: []string{"sub/receipt.pdf"}},
+		{
+			name: "Three", value: "a.pdf:b.pdf: c.pdf ", sep: ":",
+			want: []string{"a.pdf", "b.pdf", "c.pdf"},
+		},
+		{name: "EmptyParts", value: ":a.pdf::", sep: ":", want: []string{"a.pdf"}},
+		{name: "CustomSeparator", value: "a:b.pdf|c.pdf", sep: "|", want: []string{"a:b.pdf", "c.pdf"}},
+		{name: "EmptySeparator", value: "a.pdf:b.pdf", sep: "", want: []string{"a.pdf:b.pdf"}},
+		{name: "TooMany", value: "a:b:c:d", sep: ":", errMatch: "found 4 receipts, but maximum is 3"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			row := []string{
+				"01/01/2025", "Test Purchase", "100.50€", "", "", "", "", "", "", "", "", "", "First National Bank",
+				tt.value, // RECEIPT
+			}
+
+			entry, err := createEntryFromRow(row, colMap, getBaseDefaults(), tt.sep, 1, accounts,
+				createCategoriesMap(getMockCategories()), createEmployeesMap(nil), createProvidersMap(nil),
+				createPeriodsMap(getMockPeriods()))
+			if tt.errMatch != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.errMatch) {
+					t.Fatalf("Expected error containing %q, got: %v", tt.errMatch, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("createEntryFromRow failed unexpectedly: %v", err)
+			}
+
+			if !reflect.DeepEqual(entry.Receipts, tt.want) {
+				t.Errorf("Receipts mismatch. Got: %v, Want: %v", entry.Receipts, tt.want)
+			}
+		})
 	}
 }
 
@@ -313,7 +372,7 @@ func TestCreateEntryFromRow_PartyMutualExclusion(t *testing.T) {
 		"TechCorp Solutions", "card", "depenses", "", "", "", "First National Bank",
 	}
 
-	_, err := createEntryFromRow(row, colMap, defaults, 1, accounts,
+	_, err := createEntryFromRow(row, colMap, defaults, ":", 1, accounts,
 		categoriesMap, employeesMap, providersMap, periodsMap)
 
 	if err == nil || !strings.Contains(err.Error(), "has both employee") {
@@ -342,7 +401,7 @@ func TestCreateEntryFromRow_StockRequired(t *testing.T) {
 		"check allocation", "attributions", "", "", "", "Global Reserve",
 	}
 
-	_, err := createEntryFromRow(row, colMap, defaults, 1, accounts,
+	_, err := createEntryFromRow(row, colMap, defaults, ":", 1, accounts,
 		categoriesMap, employeesMap, providersMap, periodsMap)
 
 	if err == nil || !strings.Contains(err.Error(), "no stock defined") {
@@ -371,7 +430,7 @@ func TestCreateEntryFromRow_DateParsingFailure(t *testing.T) {
 		"depenses", "", "", "", "First National Bank",
 	}
 
-	_, err := createEntryFromRow(row, colMap, defaults, 1, accounts,
+	_, err := createEntryFromRow(row, colMap, defaults, ":", 1, accounts,
 		categoriesMap, employeesMap, providersMap, periodsMap)
 
 	if err == nil || !strings.Contains(err.Error(), "failed to parse date") {
@@ -412,7 +471,7 @@ func TestCreateEntryFromRow_MultipleErrors(t *testing.T) {
 		"First National Bank", // BANK
 	}
 
-	_, err := createEntryFromRow(row, colMap, defaults, 1, accounts,
+	_, err := createEntryFromRow(row, colMap, defaults, ":", 1, accounts,
 		categoriesMap, employeesMap, providersMap, periodsMap)
 
 	if err == nil {
@@ -581,7 +640,7 @@ DATE,NAME,AMOUNT,CATEGORY,BUDGET,PROVIDER,BANK,KIND
 	expectedName1 := "Office Supplies Tx"
 	expectedAmount2 := 20.00
 
-	entries, err := parseCSV(r, columnsCfg, defaults, accounts,
+	entries, err := parseCSV(r, columnsCfg, defaults, ":", accounts,
 		categories, employees, providers, periods)
 
 	if err != nil {
@@ -638,7 +697,7 @@ INVALID DATE,Error Date,,,,,
 		Date: "DATE", Name: "NAME", Amount: "AMOUNT", Category: "CATEGORY", Budget: "BUDGET", Provider: "PROVIDER", Bank: "BANK", Kind: "KIND",
 	}
 
-	_, err := parseCSV(r, columnsCfg, defaults, accounts,
+	_, err := parseCSV(r, columnsCfg, defaults, ":", accounts,
 		categories, employees, providers, periods)
 
 	if err == nil || !strings.Contains(err.Error(), "failed to process entry on row 2") {

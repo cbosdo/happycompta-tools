@@ -61,7 +61,7 @@ func loadImpl(cfg Config) error {
 		return err
 	}
 
-	entries, err := parseCSV(r, cfg.CSV.Columns, cfg.Defaults, accounts, categories, employees, providers, periods)
+	entries, err := parseCSV(r, cfg.CSV.Columns, cfg.Defaults, cfg.CSV.Receipt.Separator, accounts, categories, employees, providers, periods)
 	if err != nil {
 		return err
 	}

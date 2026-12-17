@@ -19,6 +19,9 @@ import (
 // maxReceiptFileSize is 2MB
 const maxReceiptFileSize = 2 * 1024 * 1024
 
+// maxReceiptsPerEntry is the maximum number of receipts that can be attached to an entry.
+const maxReceiptsPerEntry = 3
+
 // checkFileSize returns an error if the file cannot be read or is larger than the maximum receipt size.
 func checkFileSize(filePath string) error {
 	info, err := os.Stat(filePath)
@@ -56,8 +59,8 @@ func checkAndGetFiles(dir string) (receipts []string, err error) {
 		receipts = append(receipts, filePath)
 	}
 
-	if len(receipts) > 3 {
-		return nil, fmt.Errorf("found %d receipt files in %s, but maximum is 3 per entry", len(receipts), dir)
+	if len(receipts) > maxReceiptsPerEntry {
+		return nil, fmt.Errorf("found %d receipt files in %s, but maximum is %d per entry", len(receipts), dir, maxReceiptsPerEntry)
 	}
 
 	return
@@ -83,10 +86,58 @@ func createEmployeeEntryMap(entries []lib.Entry) map[string][]int {
 	return employeeMap
 }
 
+// resolveEntryReceipts resolves the receipt paths set on the entries from the CSV, relative to the receipts folder.
+// It returns the set of entries having their own receipt, those need to be left alone by the other attach modes.
+func resolveEntryReceipts(receiptsFolder string, entries []lib.Entry) (map[int]bool, error) {
+	explicit := map[int]bool{}
+	for i := range entries {
+		if len(entries[i].Receipts) == 0 {
+			continue
+		}
+
+		if len(entries[i].Receipts) > maxReceiptsPerEntry {
+			return nil, fmt.Errorf(
+				"entry #%d has %d receipts, but maximum is %d per entry",
+				i+1, len(entries[i].Receipts), maxReceiptsPerEntry,
+			)
+		}
+
+		paths := make([]string, 0, len(entries[i].Receipts))
+		for _, rel := range entries[i].Receipts {
+			if !filepath.IsLocal(rel) {
+				return nil, fmt.Errorf("receipt '%s' of entry #%d must be a path relative to the receipts folder", rel, i+1)
+			}
+
+			path := filepath.Join(receiptsFolder, rel)
+			info, err := os.Stat(path)
+			if err != nil {
+				return nil, fmt.Errorf("failed to get receipt of entry #%d: %w", i+1, err)
+			}
+			if info.IsDir() {
+				return nil, fmt.Errorf("receipt %s of entry #%d is a directory", path, i+1)
+			}
+			if err := checkFileSize(path); err != nil {
+				return nil, err
+			}
+			paths = append(paths, path)
+		}
+
+		entries[i].Receipts = paths
+		explicit[i] = true
+	}
+	return explicit, nil
+}
+
 // addReceipts looks for receipts in the configured folder to attach to the entries.
 // If the path is a single file, it is used as the receipt of every entry.
+// The entries already having a receipt path from the CSV file get this one, relative to the receipts folder.
 func addReceipts(receiptsFolder string, entries []lib.Entry) error {
 	if receiptsFolder == "" {
+		for i, entry := range entries {
+			if len(entry.Receipts) > 0 {
+				return fmt.Errorf("entry #%d has a receipt path, but no receipts folder is set", i+1)
+			}
+		}
 		return nil
 	}
 
@@ -96,12 +147,29 @@ func addReceipts(receiptsFolder string, entries []lib.Entry) error {
 	}
 
 	if !info.IsDir() {
+		for i, entry := range entries {
+			if len(entry.Receipts) > 0 {
+				return fmt.Errorf(
+					"entry #%d has a receipt path, but %s is a file and not a receipts folder", i+1, receiptsFolder,
+				)
+			}
+		}
 		if err := checkFileSize(receiptsFolder); err != nil {
 			return err
 		}
 		for i := range entries {
 			entries[i].Receipts = []string{receiptsFolder}
 		}
+		return nil
+	}
+
+	explicit, err := resolveEntryReceipts(receiptsFolder, entries)
+	if err != nil {
+		return err
+	}
+
+	// Nothing else to look for if the CSV file provides the receipts of all the entries.
+	if len(entries) > 0 && len(explicit) == len(entries) {
 		return nil
 	}
 
@@ -129,7 +197,9 @@ func addReceipts(receiptsFolder string, entries []lib.Entry) error {
 		}
 
 		for i := range entries {
-			entries[i].Receipts = allReceipts
+			if !explicit[i] {
+				entries[i].Receipts = allReceipts
+			}
 		}
 		return nil
 	}
@@ -156,7 +226,9 @@ func addReceipts(receiptsFolder string, entries []lib.Entry) error {
 		if entryNum, err := strconv.Atoi(folderName); err == nil {
 			entryIndex := entryNum - 1
 			if entryIndex >= 0 && entryIndex < len(entries) {
-				entries[entryIndex].Receipts = receipts
+				if !explicit[entryIndex] {
+					entries[entryIndex].Receipts = receipts
+				}
 				applied = true
 			}
 		}
@@ -165,7 +237,9 @@ func addReceipts(receiptsFolder string, entries []lib.Entry) error {
 		if !applied {
 			if indices, ok := employeeMap[stripDiacritics(strings.ToLower(folderName))]; ok {
 				for _, index := range indices {
-					entries[index].Receipts = receipts
+					if !explicit[index] {
+						entries[index].Receipts = receipts
+					}
 				}
 				applied = true
 			}

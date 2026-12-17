@@ -26,12 +26,20 @@ type CSVColumns struct {
 	Kind     string `mapstructure:"kind"`
 	Period   string `mapstructure:"period"`
 	Bank     string `mapstructure:"bank"`
+	Receipt  string `mapstructure:"receipt"`
 }
 
 // CSVConfig provides a logical grouping for all CSV-related settings.
 type CSVConfig struct {
 	common.CSVParams `mapstructure:",squash"`
 	Columns          CSVColumns `mapstructure:"columns"`
+	Receipt          CSVReceipt `mapstructure:"receipt"`
+}
+
+// CSVReceipt holds the settings on how to read the receipts column.
+type CSVReceipt struct {
+	// Separator splits the receipts column value into a list of files.
+	Separator string `mapstructure:"separator"`
 }
 
 // getSingleRune converts a string field to a rune, validating that it's a single character.

@@ -24,11 +24,13 @@ import (
 )
 
 // parseCSV builds entries out of the CSV reader..
-// Only the data from the CSV file are loaded, so no receipt will be attached by this function.
+// Only the data from the CSV file are loaded: the only receipts set by this function are the ones referenced by the
+// receipt column. Those are relative paths that need to be resolved by addReceipts.
 func parseCSV(
 	r *csv.Reader,
 	columnsCfg CSVColumns,
 	defaults Defaults,
+	receiptSep string,
 	accounts []lib.Account,
 	categories []lib.Category,
 	employees []lib.Employee,
@@ -67,7 +69,7 @@ func parseCSV(
 		}
 
 		entry, err := createEntryFromRow(
-			row, colMap, defaults, rowIndex, accounts, categoriesMap, employeesMap, providersMap, periodsMap,
+			row, colMap, defaults, receiptSep, rowIndex, accounts, categoriesMap, employeesMap, providersMap, periodsMap,
 		)
 		if err != nil {
 			allErrors = append(allErrors, fmt.Errorf("failed to process entry on row %d: %s", rowIndex, err))
@@ -148,6 +150,7 @@ type columnMap struct {
 	Kind     int
 	Period   int
 	Bank     int
+	Receipt  int
 }
 
 // buildColumnMap reads the header and maps the configured column names (e.g., cfg.Columns.Name)
@@ -167,6 +170,7 @@ func buildColumnMap(header []string, columns CSVColumns) columnMap {
 		Kind:     -1,
 		Period:   -1,
 		Bank:     -1,
+		Receipt:  -1,
 	}
 
 	colMap := map[string]*int{
@@ -183,6 +187,7 @@ func buildColumnMap(header []string, columns CSVColumns) columnMap {
 		columns.Kind:     &result.Kind,
 		columns.Period:   &result.Period,
 		columns.Bank:     &result.Bank,
+		columns.Receipt:  &result.Receipt,
 	}
 
 	for i, headerName := range header {
@@ -191,6 +196,23 @@ func buildColumnMap(header []string, columns CSVColumns) columnMap {
 		}
 	}
 	return result
+}
+
+// splitReceipts splits the value of the receipt column into the list of non-empty paths.
+// An empty separator means the value is a single path.
+func splitReceipts(value, separator string) []string {
+	parts := []string{value}
+	if separator != "" {
+		parts = strings.Split(value, separator)
+	}
+
+	var receipts []string
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			receipts = append(receipts, part)
+		}
+	}
+	return receipts
 }
 
 // getField safely retrieves a field value from the row slice.
@@ -215,6 +237,7 @@ func createEntryFromRow(
 	row []string,
 	colMap columnMap,
 	defaults Defaults,
+	receiptSep string,
 	rowIndex int,
 	accounts []lib.Account,
 	categories map[string]lib.Category,
@@ -382,6 +405,14 @@ func createEntryFromRow(
 		} else {
 			entry.Account = account
 		}
+	}
+
+	// Receipts: paths relative to the receipts folder. They are resolved and checked later by addReceipts.
+	entry.Receipts = splitReceipts(getField(row, colMap.Receipt), receiptSep)
+	if len(entry.Receipts) > maxReceiptsPerEntry {
+		allErrors = append(allErrors, fmt.Errorf(
+			"found %d receipts, but maximum is %d per entry", len(entry.Receipts), maxReceiptsPerEntry,
+		))
 	}
 
 	// Check for collected errors

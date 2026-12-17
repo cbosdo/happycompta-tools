@@ -71,6 +71,8 @@ Can be one of `+strings.Join(getKindStrings(), ", "))
 	// CSV Structure flags
 	rootCmd.Flags().String("csv-comma", "", "CSV field separator character.")
 	rootCmd.Flags().String("csv-comment", "", "CSV comment character.")
+	rootCmd.Flags().String("csv-receipt-separator", ":", `Separator of the files in the receipt column.
+At most three files can be set for an entry.`)
 
 	// CSV Column mapping flags
 	rootCmd.Flags().String("csv-columns-name", "name", "CSV column name for transaction name.")
@@ -85,6 +87,8 @@ This is usually needed for check allocations and orders.`)
 	rootCmd.Flags().String("csv-columns-employee", "employee", "CSV column name for employee.")
 	rootCmd.Flags().String("csv-columns-provider", "provider", "CSV column name for provider.")
 	rootCmd.Flags().String("csv-columns-period", "period", "CSV column name for the period.")
+	rootCmd.Flags().String("csv-columns-receipt", "receipt", `CSV column name for the receipt file path.
+The path is relative to the receipts folder and takes precedence over the other ways to attach receipts.`)
 	rootCmd.Flags().String("csv-columns-bank", "account", `CSV column name for the name of the bank holding the account.
 This is used in conjunction with the budget to identify the target account.`)
 

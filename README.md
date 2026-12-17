@@ -19,5 +19,5 @@ Implemented features:
 
 A set of tools comes with the library to demonstrate its use.
 - dumper: mostly meant for debugging, it dumps all the lists that can already be retrieved
-- loader: adds entries from a CSV file and an optional folder of receipts or a single receipt file used for all entries
+- loader: adds entries from a CSV file and an optional folder of receipts, a single receipt file used for all entries, or up to three receipt paths per entry in a CSV column
 - csv-to-sepa: convert a CSV file into a SEPA transfer XML ([PAIN 001.001.03](https://www.cfonb.org/instruments-de-paiement/virement)) file
