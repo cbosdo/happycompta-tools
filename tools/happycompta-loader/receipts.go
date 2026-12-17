@@ -19,6 +19,22 @@ import (
 // maxReceiptFileSize is 2MB
 const maxReceiptFileSize = 2 * 1024 * 1024
 
+// checkFileSize returns an error if the file cannot be read or is larger than the maximum receipt size.
+func checkFileSize(filePath string) error {
+	info, err := os.Stat(filePath)
+	if err != nil {
+		return fmt.Errorf("failed to get file info for %s: %w", filePath, err)
+	}
+
+	if info.Size() > maxReceiptFileSize {
+		return fmt.Errorf(
+			"receipt file %s is too large (%.2fMB > 2MB)",
+			filePath, float64(info.Size())/float64(maxReceiptFileSize),
+		)
+	}
+	return nil
+}
+
 // checkAndGetFiles reads all files in a directory, checking file count (max 3) and size (max 2MB) constraints.
 func checkAndGetFiles(dir string) (receipts []string, err error) {
 	files, err := os.ReadDir(dir)
@@ -32,19 +48,8 @@ func checkAndGetFiles(dir string) (receipts []string, err error) {
 			continue
 		}
 
-		var info os.FileInfo
 		filePath := filepath.Join(dir, file.Name())
-		info, err = os.Stat(filePath)
-		if err != nil {
-			err = fmt.Errorf("failed to get file info for %s: %w", filePath, err)
-			return
-		}
-
-		if info.Size() > maxReceiptFileSize {
-			err = fmt.Errorf(
-				"receipt file %s is too large (%.2fMB > 2MB)",
-				filePath, float64(info.Size())/float64(maxReceiptFileSize),
-			)
+		if err = checkFileSize(filePath); err != nil {
 			return
 		}
 
@@ -79,8 +84,24 @@ func createEmployeeEntryMap(entries []lib.Entry) map[string][]int {
 }
 
 // addReceipts looks for receipts in the configured folder to attach to the entries.
+// If the path is a single file, it is used as the receipt of every entry.
 func addReceipts(receiptsFolder string, entries []lib.Entry) error {
 	if receiptsFolder == "" {
+		return nil
+	}
+
+	info, err := os.Stat(receiptsFolder)
+	if err != nil {
+		return fmt.Errorf("failed to read receipts path %s: %w", receiptsFolder, err)
+	}
+
+	if !info.IsDir() {
+		if err := checkFileSize(receiptsFolder); err != nil {
+			return err
+		}
+		for i := range entries {
+			entries[i].Receipts = []string{receiptsFolder}
+		}
 		return nil
 	}
 

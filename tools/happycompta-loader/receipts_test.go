@@ -233,6 +233,35 @@ func TestAddReceipts_GlobalMode(t *testing.T) {
 	}
 }
 
+func TestAddReceipts_SingleFile(t *testing.T) {
+	entries := createMockEntries()
+	dir, cleanup := setupTestDir(t, "singlefile")
+	defer cleanup()
+
+	receipt := createTestFile(t, dir, "receipt.pdf", 100)
+	if err := addReceipts(receipt, entries); err != nil {
+		t.Fatalf("addReceipts for single file failed: %v", err)
+	}
+
+	for i, entry := range entries {
+		if !reflect.DeepEqual(entry.Receipts, []string{receipt}) {
+			t.Errorf("Entry %d receipts mismatch. Got: %v, Want: %v", i, entry.Receipts, []string{receipt})
+		}
+	}
+}
+
+func TestAddReceipts_SingleFileTooLarge(t *testing.T) {
+	entries := createMockEntries()
+	dir, cleanup := setupTestDir(t, "singlefilelarge")
+	defer cleanup()
+
+	receipt := createTestFile(t, dir, "receipt.pdf", maxReceiptFileSize+1)
+	err := addReceipts(receipt, entries)
+	if err == nil || !strings.Contains(err.Error(), "is too large") {
+		t.Errorf("Expected too large error, got: %v", err)
+	}
+}
+
 func TestAddReceipts_SubfolderMode_Success(t *testing.T) {
 	entries := createMockEntries()
 	root, cleanup := setupTestDir(t, "subfolderroot")

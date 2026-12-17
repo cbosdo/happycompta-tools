@@ -56,7 +56,7 @@ func init() {
 	rootCmd.PersistentFlags().String("email", "", "User email address (REQUIRED)")
 	rootCmd.PersistentFlags().String("password", "", "User password (REQUIRED)")
 
-	rootCmd.Flags().String("receipts", "receipts", "Folder containing the receipts")
+	rootCmd.Flags().String("receipts", "receipts", "Folder containing the receipts, or a single file used as receipt for all entries")
 
 	// Default Value flags
 	rootCmd.Flags().String("budget", "", "Default value for budget column.")
